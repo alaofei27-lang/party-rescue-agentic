@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party Rescue — the introvert rescuer for dead-air parties</title>
+<meta name="description" content="An open agentic website: a browser-run agent network that parses your group, recommends a game that fits, remembers your crew, and hosts round one.">
+<style>
+:root{--bg:#14101f;--card:#211a33;--ink:#f4efff;--mut:#b7a8d9;--acc:#ffb84d;--acc2:#7ee0c3;--line:#3a2f57}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:2rem;margin:.2em 0}.tag{color:var(--acc);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:.9rem}
+input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#171228;color:var(--ink)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+button{background:var(--acc);color:#241a05;border:0;border-radius:999px;padding:12px 22px;font-weight:800;cursor:pointer;margin:14px 8px 0 0}
+button.ghost{background:transparent;color:var(--acc2);border:1px solid var(--acc2)}
+.mode{display:flex;gap:8px;flex-wrap:wrap}.mode button[aria-pressed="true"]{outline:3px solid var(--acc2)}
+.msg{border-left:3px solid var(--acc);padding:6px 10px;margin:8px 0;background:#1a1430;border-radius:0 10px 10px 0}
+.msg b{color:var(--acc2)}code{color:var(--acc);word-break:break-word}
+small{color:var(--mut)} .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<p class="tag">OPEN AGENTIC WEBSITE · runs 100% in your browser</p>
+<h1>Party Rescue 🛟</h1>
+<p><strong>The introvert rescuer for dead-air parties.</strong> Barry the host and his agent crew parse your group,
+recommend a game that actually fits, remember what your crew loved last time, and write your first-round script —
+before the silence gets awkward.</p>
+
+<section class="card" aria-label="Rescue form">
+<div class="mode" role="group" aria-label="Mode">
+<button id="modeLocal" aria-pressed="true">⚡ Local agents — instant, no key</button>
+<button id="modeByok" aria-pressed="false" class="ghost">✨ + Your LLM polish (BYOK)</button>
+</div>
+<div class="row">
+<div><label for="players">Players</label><input id="players" type="number" min="2" max="30" value="6"></div>
+<div><label for="vibe">Vibe</label><select id="vibe">
+<option value="icebreaker">Icebreaker — strangers</option><option value="chaos">Chaos — loud &amp; wild</option>
+<option value="deductive">Deductive — mystery</option><option value="strategy">Strategy — mind games</option>
+<option value="chill">Chill — cozy</option></select></div>
+<div><label for="minutes">Time budget (min)</label><input id="minutes" type="number" min="5" max="240" value="45"></div>
+<div><label for="energy">Energy</label><select id="energy"><option>low</option><option selected>medium</option><option>high</option></select></div>
+</div>
+<div class="row">
+<label><input type="checkbox" id="cNoDrink" style="width:auto"> No drinking (hard constraint)</label>
+<label><input type="checkbox" id="cShy" style="width:auto"> Shy-friendly (hard constraint)</label>
+</div>
+<label for="text">Or just describe the table (optional)</label>
+<textarea id="text" rows="2" placeholder="e.g. 8 coworkers, a bit tired, no drinking, 30 minutes"></textarea>
+<div id="byok" class="hidden">
+<div class="row">
+<div><label for="baseUrl">Router base URL</label><input id="baseUrl" value="https://api.otari.ai/api/v1"></div>
+<div><label for="model">Model</label><input id="model" placeholder="your model id"></div>
+<div><label for="key">Your key (session only, never sent anywhere except your router)</label><input id="key" type="password" autocomplete="off"></div>
+</div>
+<small>BYOK failure never breaks the plan: the local result below always stands on its own.</small>
+</div>
+<button id="demo" class="ghost">▶ 60-second demo: 6 people, 2 shy, no drinking</button>
+<button id="go">Rescue my party</button>
+<button id="forget" class="ghost">Forget my crew</button>
+<p><small id="memoryNote"></small></p>
+</section>
+
+<section class="card hidden" id="out" aria-live="polite"></section>
+
+<section class="card">
+<h2>For other agents</h2>
+<p>This site publishes an agent network other agentic websites can load and run in the visitor's browser:</p>
+<ul>
+<li><a href="agent-manifest.json"><code>agent-manifest.json</code></a> — network index, front agent, peer policy</li>
+<li><a href="party_rescue.network.json"><code>party_rescue.network.json</code></a> — resolved, data-only agent graph</li>
+<li><a href="links.json"><code>links.json</code></a> — peer link map (empty: deny-by-default)</li>
+</ul>
+<p><small>Private context (sly_data) is deny-by-default. No peer origin is contacted without explicit visitor consent naming the destination.</small></p>
+<h3>Conformance self-check (computed live from the published files)</h3>
+<div id="selfcheck"><small>Loading manifest + network…</small></div>
+</section>
+</main>
+<script src="runtime.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+let mode = 'local';
+function setMode(m){ mode = m;
+  $('modeLocal').setAttribute('aria-pressed', m==='local');
+  $('modeByok').setAttribute('aria-pressed', m==='byok');
+  $('byok').classList.toggle('hidden', m!=='byok'); }
+$('modeLocal').onclick = () => setMode('local');
+$('modeByok').onclick = () => setMode('byok');
+const loadMemory = () => { try { return parseMemory(localStorage.getItem('party-rescue-memory')); } catch { return []; } };
+const storeMemory = m => { try { localStorage.setItem('party-rescue-memory', JSON.stringify(m)); return true; } catch { return false; } };
+function note(){ const m = loadMemory();
+  $('memoryNote').textContent = m.length ? 'Barry remembers ' + m.length + ' past verdict(s) — stored only in this browser.' : 'Barry has no memory of your crew yet. Rate a game after playing and he will remember.'; }
+note();
+$('forget').onclick = () => { try { localStorage.removeItem('party-rescue-memory'); } catch {} note(); $('out').classList.add('hidden'); };
+$('demo').onclick = () => { setMode('local');
+  $('players').value = 6; $('vibe').value = 'icebreaker'; $('minutes').value = 30;
+  $('energy').value = 'low'; $('text').value = '6 coworkers, two shy, no drinking, 30 minutes';
+  $('cNoDrink').checked = true; $('cShy').checked = true;
+  $('go').click(); $('out').scrollIntoView({ behavior:'smooth' }); };
+let rerolled = [];
+let renderSeq = 0; let byokAbort = null; // stale BYOK replies must never land on a newer plan
+$('go').onclick = () => { rerolled = []; render(); };
+async function render() {
+  const seq = ++renderSeq;
+  if (byokAbort) { byokAbort.abort(); byokAbort = null; }
+  const need = { players:+$('players').value, vibe:$('vibe').value, minutes:+$('minutes').value,
+                 energy:$('energy').value, text:$('text').value.trim(),
+                 constraints: [$('cNoDrink').checked && 'no-drinking', $('cShy').checked && 'shy-friendly'].filter(Boolean) };
+  const r = runNetwork(need, loadMemory(), rerolled);
+  const g = r.recommendation.game;
+  if (!g) { $('out').innerHTML = '<h2>🃏 Out of games</h2><p>' + esc(r.script[0]) + '</p>' +
+    (rerolled.length ? '<p><small>' + rerolled.length + ' game(s) rerolled away this round.</small></p>' : '') +
+    (r.recommendation.alternatives.length
+      ? '<h3>Not offered — and why</h3><ul>' + r.recommendation.alternatives.map(a =>
+          '<li><strong>' + esc(a.name) + '</strong> — ' + esc(a.reason) + ' (not selectable)</li>').join('') + '</ul>'
+      : '') +
+    '<p><button id="resetReroll">Reset rerolls</button></p>';
+    $('out').classList.remove('hidden');
+    $('resetReroll').onclick = () => { rerolled = []; render(); }; return; }
+  let html = '<h2>🛟 Tonight: ' + esc(g.name) + '</h2><p><strong>Why it fits:</strong> ' +
+    esc(r.recommendation.why.join(' · ')) + '.<br><strong>Honest misfit:</strong> ' + esc(g.misfit) + '.<br><strong>How to play:</strong> ' + esc(g.how) + '</p>' +
+    '<p><small>Read as: ' + r.need.players + ' players, ' + esc(r.need.vibe) + ', ' + r.need.minutes + ' min, ' + esc(r.need.energy) + ' energy (players/vibe/time/energy source: ' + [r.need.sources.players, r.need.sources.vibe, r.need.sources.minutes, r.need.sources.energy].join('/') + ')</small></p>' +
+    (r.need.constraints && r.need.constraints.length
+      ? '<p><small>Hard constraints honored: ' + esc(r.need.constraints.join(', ')) + '</small></p>' : '') +
+    (r.need.conflicts && r.need.conflicts.length
+      ? '<p><small>Text overrode form: ' + esc(r.need.conflicts.map(c => c.field + ' form=' + c.form + ' → text=' + c.text).join('; ')) + '</small></p>' : '') +
+    (r.need.warnings && r.need.warnings.length
+      ? '<p><small>Input adjusted: ' + esc(r.need.warnings.map(w => w.field + ' ' + w.original + ' → ' + w.final + ' (' + w.reason + ')').join('; ')) + '</small></p>' : '') +
+    '<h3>Your whole evening (' + r.plan.total + ' of ' + r.plan.budget + ' min)</h3>' +
+    '<div style="display:flex;gap:4px;margin:8px 0">' + r.plan.segments.map(s =>
+      '<div style="flex:' + s.minutes + ';background:var(--acc2);color:#0c241c;border-radius:8px;padding:6px 8px;font-size:.82rem"><strong>' +
+      esc(s.role) + ' · ' + s.minutes + ' min</strong><br>' + esc(s.name) + '</div>').join('') + '</div>' +
+    (r.plan.note ? '<p><small>' + esc(r.plan.note) + '</small></p>' : '') +
+    '<ol>' + r.plan.segments.map(s => '<li>' + esc(s.transition) + ' <small>(' + esc(s.why) + (s.tables ? ' · ' + esc(s.tables) : '') + ')</small></li>').join('') + '</ol>' +
+    '<h3>Host cue sheet</h3><ul>' + r.cueSheet.rows.map(c =>
+      '<li><strong>+' + c.start + '–' + c.end + ' min</strong> ' + esc(c.role) + ' · ' + esc(c.name) + '</li>').join('') + '</ul>' +
+    '<p><small>Running 10 min late? ' + esc(r.lateTrim.note) + '</small></p>' +
+    (r.tables && (r.tables.needed || !r.tables.feasible) ? '<p><strong>Tables:</strong> ' + esc(r.tables.note) + '</p>' : '') +
+    '<h3>Also considered — and why not</h3><ul>' +
+    r.recommendation.alternatives.map(a => '<li><strong>' + esc(a.name) + '</strong> — ' + esc(a.reason) + '</li>').join('') + '</ul>' +
+    '<h3>First-round script (read aloud)</h3><ol>' + r.script.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+    '<p><button id="loved">We loved it</button> <button id="meh" class="ghost">Meh</button> ' +
+    '<button id="reroll" class="ghost">Not this one — reroll</button></p>' +
+    '<p><button id="share" class="ghost">🔗 Copy share link</button> ' +
+    '<button id="copyPlan" class="ghost">📋 Copy plan text</button> ' +
+    '<button id="dlTrace" class="ghost">⬇ Download agent trace (redacted JSON)</button></p>' +
+    '<p><small>Sharing includes only group size/vibe/time/energy/constraints and rerolled games — never your description text, crew memory, or any key.</small></p>' +
+    '<p><small id="verdictNote"></small></p>' +
+    (rerolled.length ? '<p><small>Rerolled away: ' + esc(rerolled.join(', ')) + '</small></p>' : '') +
+    '<h3>Agent-to-agent messages</h3>' +
+    r.messages.map(m => '<div class="msg"><b>' + esc(m.from) + ' → ' + esc(m.to) + '</b><br><code>' +
+      esc(JSON.stringify(m.payload)) + '</code></div>').join('');
+  $('out').innerHTML = html; $('out').classList.remove('hidden');
+  const rate = verdict => { const m = upsertVerdict(loadMemory(),
+      { game:g.name, verdict, context:contextKey(r.need), at:Date.now() });
+    const saved = storeMemory(m); note();
+    $('verdictNote').textContent = saved
+      ? 'Saved: ' + g.name + ' = ' + verdict + ' for groups like this one. A different group keeps its own verdict.'
+      : 'This browser blocked local storage, so the verdict was not saved. The plan above is unaffected.'; };
+  $('loved').onclick = () => rate('loved'); $('meh').onclick = () => rate('meh');
+  $('reroll').onclick = () => { rerolled.push(g.name); render(); };
+  const copyText = async (txt, okMsg, failMsg) => {
+    try { await navigator.clipboard.writeText(txt); $('verdictNote').textContent = okMsg; }
+    catch { $('verdictNote').textContent = failMsg; } };
+  $('share').onclick = () => {
+    const url = location.origin + location.pathname + '#plan=' + encodeShareState(r.need, rerolled);
+    history.replaceState(null, '', url);
+    copyText(url, 'Share link copied — it restores this exact plan, constraints included.',
+      'Copy blocked by the browser — the share link is in the address bar, copy it from there.'); };
+  $('copyPlan').onclick = () => copyText(planText(r), 'Plan text copied — paste it into your group chat.',
+    'Copy blocked by the browser — select the plan text above and copy it manually.');
+  $('dlTrace').onclick = () => {
+    const blob = new Blob([JSON.stringify(traceExport(r), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'party-rescue-trace.json'; a.click();
+    URL.revokeObjectURL(a.href);
+    $('verdictNote').textContent = 'Trace downloaded — description text, keys and local paths are redacted.'; };
+  if (mode === 'byok') {
+    const key = $('key').value.trim(), model = $('model').value.trim();
+    const baseCheck = validateRouterBase($('baseUrl').value);
+    if (!key || !model) { $('out').insertAdjacentHTML('beforeend','<p><small>BYOK skipped: add a model and key. Local plan above is complete.</small></p>'); return; }
+    if (!baseCheck.ok) { $('out').insertAdjacentHTML('beforeend','<p><small>BYOK skipped: ' + esc(baseCheck.reason) + '. Your key was not sent. Local plan above is complete.</small></p>'); return; }
+    const base = baseCheck.url;
+    try { sessionStorage.setItem('party-rescue-byok', JSON.stringify({ base, model })); } catch {} // key itself is never stored
+    const ctrl = new AbortController(); byokAbort = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    try {
+      const res = await fetch(base + '/chat/completions', { method:'POST', signal: ctrl.signal,
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + key },
+        body: JSON.stringify({ model, messages:[{ role:'user',
+          content:'Polish this party opening line in one witty sentence, do not change the game name or facts: Tonight we play ' + g.name + ' — ' + g.fit }] }) });
+      if (seq !== renderSeq) return; // a newer plan replaced this one; drop the stale reply
+      if (!res.ok) throw new Error('router HTTP ' + res.status);
+      const data = await res.json();
+      if (seq !== renderSeq) return;
+      const line = data.choices && data.choices[0] && data.choices[0].message.content;
+      $('out').insertAdjacentHTML('beforeend', '<p><strong>✨ LLM-polished opening:</strong> ' +
+        esc(line || 'router returned no text') + '</p>');
+    } catch (e) {
+      if (seq !== renderSeq) return; // superseded render aborted this request on purpose
+      const why = e.name === 'AbortError' ? 'router timed out after 20s' : e.message;
+      $('out').insertAdjacentHTML('beforeend','<p><small>BYOK polish failed (' + esc(why) + '). Local plan above stands.</small></p>');
+    } finally { clearTimeout(timer); if (byokAbort === ctrl) byokAbort = null; }
+  }
+};
+// Live conformance self-check: fetches the published files and computes every
+// check in the browser — nothing is hardcoded. Fetch failure (e.g. file://)
+// is reported as such, never rendered as a pass.
+(async function selfCheck(){
+  try {
+    const [manifest, network] = await Promise.all([
+      fetch('agent-manifest.json').then(r => { if (!r.ok) throw new Error('manifest HTTP ' + r.status); return r.json(); }),
+      fetch('party_rescue.network.json').then(r => { if (!r.ok) throw new Error('network HTTP ' + r.status); return r.json(); }),
+    ]);
+    const rep = conformanceReport(network, manifest);
+    $('selfcheck').innerHTML = '<p><strong>' + rep.passed + '/' + rep.total + ' checks pass</strong></p><ul>' +
+      rep.checks.map(c => '<li>' + (c.pass ? '✅' : '❌') + ' ' + esc(c.label) +
+        ' <small>(' + esc(c.detail) + ')</small></li>').join('') +
+      '</ul><p><small>' + esc(rep.note) + '</small></p>';
+  } catch (e) {
+    $('selfcheck').innerHTML = '<p><small>Self-check could not load the published files (' +
+      esc(e.message) + ') — serve this folder over HTTP(S) to run it. Not counted as a pass.</small></p>';
+  }
+})();
+// Restore a shared plan link (#plan=...): strict decode, constraints re-checked
+// by runNetwork on render; malformed links just leave the normal form.
+(function restoreShared(){
+  const m = location.hash.match(/^#plan=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  const shared = decodeShareState(m[1]);
+  if (!shared) return;
+  $('players').value = shared.need.players; $('minutes').value = shared.need.minutes;
+  if ([...$('vibe').options].some(o => o.value === shared.need.vibe)) $('vibe').value = shared.need.vibe;
+  if ([...$('energy').options].some(o => o.value === shared.need.energy)) $('energy').value = shared.need.energy;
+  $('cNoDrink').checked = shared.need.constraints.includes('no-drinking');
+  $('cShy').checked = shared.need.constraints.includes('shy-friendly');
+  $('text').value = '';
+  rerolled = shared.rerolled;
+  render().then(() => {
+    $('out').insertAdjacentHTML('afterbegin',
+      '<p><small>🔗 Restored from a shared plan link' +
+      (shared.warnings.length ? ' — ' + esc(shared.warnings.join('; ')) : '') +
+      '. Hard constraints were re-checked on restore.</small></p>');
+  });
+})();
+</script>
+</body>
+</html>
