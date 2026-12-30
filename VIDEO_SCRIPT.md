@@ -12,7 +12,7 @@
 | 0:00–0:12 | 真人近景 | "Six people, two shy, nobody wants to drink — and the group chat goes silent. I built Party Rescue for exactly this moment." | 6 个人 2 个社恐没人想喝酒，群聊冷场——我就为这刻做了它 |
 | 0:12–0:30 | 录屏：输入一句话，点运行，计划秒出 | "One sentence in. Five agents in your browser parse the crew, pick a game, and write a hosting script you can read aloud." | 一句话进去，浏览器里 5 个 agent 解析人群、选游戏、写主持词 |
 | 0:30–0:55 | 录屏：放大 why / honest misfit 面板，再点 reroll 换一款（仍不踩不喝酒约束） | "It shows its evidence: why this game fits, who it won't suit — and reroll never breaks your no-drinking rule." | 不只推荐，还亮证据：为什么合适、老实说谁不适合 |
-| 0:55–1:15 | 录屏：滚动 agent 间 JSON 消息流 + 合规自检面板 8 项全绿一闪 | "Every agent message is on the page, with a live conformance self-check. No server, no account, no key — it all runs client-side." | 每条 agent 消息都摆在页面上；无服务器无账号不用 key，全在浏览器跑 |
+| 0:55–1:15 | 录屏：滚动 agent 间 JSON 消息流 + 合规自检面板 10 项全绿一闪 | "Every agent message is on the page, with a live conformance self-check. No server, no account, no key — it all runs client-side." | 每条 agent 消息都摆在页面上；无服务器无账号不用 key，全在浏览器跑 |
 | 1:15–1:35 | 录屏：点 loved → 刷新 → 再运行被记住 → forget-me | "It remembers what your crew loved — locally, in your browser only. One click on forget-me, and it's gone." | 它记得你们爱玩什么，只存在你浏览器；一键忘掉就没了 |
 | 1:35–1:45 | 真人近景收尾 | "Party Rescue: the introvert rescuer for dead-air parties. Link below — try it in sixty seconds." | 收尾+引导试用 |
 

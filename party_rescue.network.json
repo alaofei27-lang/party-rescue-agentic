@@ -1,1 +1,174 @@
-{"metadata":{"description":"Rescues awkward parties: parse the group, recommend a fitting game, remember the crew, host round one. Deterministic local logic is the main path; an optional visitor-supplied LLM only polishes wording and can never change the facts.","front_man":"party_host","max_steps":12,"name":"party_rescue","sly_data":{"allow":[],"note":"Private context is deny-by-default. No field passes across agent-site boundaries."}},"tools":[{"function":{"description":"Front agent. Greets the visitor, collects group size, vibe, time budget and energy level, then delegates to specialists and presents one rescue plan."},"function_schema":{"properties":{"energy":{"enum":["low","medium","high"],"type":"string"},"minutes":{"maximum":240,"minimum":5,"type":"integer"},"players":{"maximum":30,"minimum":2,"type":"integer"},"vibe":{"enum":["icebreaker","chaos","strategy","chill","deductive"],"type":"string"}},"required":["players","vibe","minutes","energy"],"type":"object"},"instructions":"You are Barry, a warm party host who remembers regulars. Never invent facts about the group. Delegate parsing to need_parser, game choice to game_recommender, preference recall to memory_keeper, and the opening script to round_host. Present the plan in under 120 words, lead with the game name and why it fits this exact group. If a specialist fails, say so plainly and fall back to the deterministic local result.","name":"party_host","tools":["need_parser","game_recommender","memory_keeper","round_host"]},{"function":{"description":"Turns free-text party descriptions into a structured need profile: players, vibe, minutes, energy, and hard constraints."},"function_schema":{"properties":{"text":{"maxLength":500,"type":"string"}},"required":["text"],"type":"object"},"instructions":"Extract only what the visitor actually said. Mark unknown fields as null instead of guessing. Flag hard constraints such as no-drinking, kids-present, or remote-players verbatim.","name":"need_parser","tools":[]},{"function":{"description":"Scores the built-in game catalogue against the need profile and returns the best fit with explicit fit and misfit reasons."},"function_schema":{"properties":{"energy":{"type":"string"},"minutes":{"type":"integer"},"players":{"type":"integer"},"vibe":{"type":"string"}},"required":["players","vibe","minutes","energy"],"type":"object"},"instructions":"Score deterministically: player-count fit first, then vibe, then time budget, then energy. Always give one fit reason and one honest misfit reason. Never recommend a game outside the catalogue.","name":"game_recommender","tools":[]},{"function":{"description":"Remembers the crew's past picks and verdicts in the visitor's own browser storage, and recalls them on return visits. Forget-me deletes everything."},"function_schema":{"properties":{"action":{"enum":["recall","record","forget"],"type":"string"}},"required":["action"],"type":"object"},"instructions":"Store only game names, verdicts and timestamps, locally in the visitor's browser. Never send memory to any server or peer. On 'forget me', delete all stored profiles immediately and confirm.","name":"memory_keeper","tools":[]},{"function":{"description":"Generates the first-round hosting script: opening line, turn order, one twist, and a graceful exit ramp."},"function_schema":{"properties":{"game":{"type":"string"},"players":{"type":"integer"}},"required":["game","players"],"type":"object"},"instructions":"Write a script a shy host can read aloud verbatim. Keep drinking optional and capped; always offer a soft-drink downgrade. End with an exit ramp so nobody is trapped in the game.","name":"round_host","tools":[]}]}
+{
+  "metadata": {
+    "description": "Rescues awkward parties: parse the group, recommend a fitting game, remember the crew, host round one. Deterministic local logic is the main path; an optional visitor-supplied LLM only polishes wording and can never change the facts.",
+    "front_man": "party_host",
+    "max_steps": 12,
+    "name": "party_rescue",
+    "sly_data": {
+      "allow": [],
+      "note": "Private context is deny-by-default. No field passes across agent-site boundaries."
+    }
+  },
+  "tools": [
+    {
+      "function": {
+        "description": "Front agent. Greets the visitor, collects group size, vibe, time budget and energy level, then delegates to specialists and presents one rescue plan."
+      },
+      "function_schema": {
+        "properties": {
+          "energy": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          },
+          "minutes": {
+            "maximum": 240,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "players": {
+            "maximum": 30,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "vibe": {
+            "enum": [
+              "icebreaker",
+              "chaos",
+              "strategy",
+              "chill",
+              "deductive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "players",
+          "vibe",
+          "minutes",
+          "energy"
+        ],
+        "type": "object"
+      },
+      "instructions": "You are Barry, a warm party host who remembers regulars. Never invent facts about the group. Delegate parsing to need_parser, game choice to game_recommender, preference recall to memory_keeper, and the opening script to round_host. Present the plan in under 120 words, lead with the game name and why it fits this exact group. If a specialist fails, say so plainly and fall back to the deterministic local result. Use website_recommend_game to pick a game and website_plan_evening for a whole-evening plan; facts about games come only from those tool results.",
+      "name": "party_host",
+      "tools": [
+        "need_parser",
+        "game_recommender",
+        "memory_keeper",
+        "round_host",
+        "website_recommend_game",
+        "website_plan_evening"
+      ]
+    },
+    {
+      "function": {
+        "description": "Turns free-text party descriptions into a structured need profile: players, vibe, minutes, energy, and hard constraints."
+      },
+      "function_schema": {
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "instructions": "Extract only what the visitor actually said. Mark unknown fields as null instead of guessing. Flag hard constraints such as no-drinking, kids-present, or remote-players verbatim.",
+      "name": "need_parser",
+      "tools": []
+    },
+    {
+      "function": {
+        "description": "Scores the built-in game catalogue against the need profile and returns the best fit with explicit fit and misfit reasons."
+      },
+      "function_schema": {
+        "properties": {
+          "energy": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "players": {
+            "type": "integer"
+          },
+          "vibe": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "players",
+          "vibe",
+          "minutes",
+          "energy"
+        ],
+        "type": "object"
+      },
+      "instructions": "Score deterministically: player-count fit first, then vibe, then time budget, then energy. Always give one fit reason and one honest misfit reason. Never recommend a game outside the catalogue.",
+      "name": "game_recommender",
+      "tools": []
+    },
+    {
+      "function": {
+        "description": "Remembers the crew's past picks and verdicts in the visitor's own browser storage, and recalls them on return visits. Forget-me deletes everything."
+      },
+      "function_schema": {
+        "properties": {
+          "action": {
+            "enum": [
+              "recall",
+              "record",
+              "forget"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "instructions": "Store only game names, verdicts and timestamps, locally in the visitor's browser. Never send memory to any server or peer. On 'forget me', delete all stored profiles immediately and confirm.",
+      "name": "memory_keeper",
+      "tools": []
+    },
+    {
+      "function": {
+        "description": "Generates the first-round hosting script: opening line, turn order, one twist, and a graceful exit ramp."
+      },
+      "function_schema": {
+        "properties": {
+          "game": {
+            "type": "string"
+          },
+          "players": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "game",
+          "players"
+        ],
+        "type": "object"
+      },
+      "instructions": "Write a script a shy host can read aloud verbatim. Keep drinking optional and capped; always offer a soft-drink downgrade. End with an exit ramp so nobody is trapped in the game.",
+      "name": "round_host",
+      "tools": []
+    },
+    {
+      "name": "website_recommend_game",
+      "toolbox": "website_recommend_game"
+    },
+    {
+      "name": "website_plan_evening",
+      "toolbox": "website_plan_evening"
+    }
+  ]
+}

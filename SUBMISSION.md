@@ -19,7 +19,7 @@ Beyond the single pick: an 18-game catalogue (each with a one-line how-to-play),
 three-act plan (warm-up → main game → wind-down, hard constraints re-checked in every act) with a host cue sheet, big-group table split (25–30 players, honest leftover when impossible) (cumulative minute offsets, recomputed on reroll so cues never go stale) and a deterministic overrun trim — running late drops whole acts (closer first, then warm-up), never rescales a game below its real catalogue minutes or swaps games, and reports an impossible overrun instead of bending a constraint,
 "not this one — reroll" that never breaks your constraints, alternatives with honest rejection
 reasons, a shareable plan link (allow-listed fields only — never your text, memory or key),
-an in-page conformance self-check panel (8 checks computed live from the manifest + network;
+an in-page conformance self-check panel (10 checks computed live from the manifest + network;
 the organizers' Stage 1 checker remains authoritative), and a redacted agent-trace JSON export.
 
 ## How it conforms (MVP Profile 0.2)
@@ -28,7 +28,7 @@ the organizers' Stage 1 checker remains authoritative), and a redacted agent-tra
 - `links.json` — empty peer map; `allowed_peers: []`, deny-by-default.
 - `runtime.js` — validates the graph and runs delegation entirely client-side.
 - `sly_data` allow-list is empty; memory never leaves the browser.
-- Optional BYOK: a visitor may paste their own OpenAI-compatible key to polish wording. The key stays in their browser and goes only to the router they chose; if that call fails, the deterministic local plan stands. The main path needs no key at all.
+- Grounded site actions (§6): `website_recommend_game` and `website_plan_evening` are declared in `actions.agentTools`, listed in party_host's tools, and executed locally in the browser over the deterministic catalogue. Optional BYOK: a visitor may paste their own key and Barry (party_host, with his published instructions) runs on their model via the BYOK router, calling those tools; the key stays in their browser and goes only to the router they chose, and if that run fails the deterministic local plan stands. The main path needs no key at all.
 
 ## Try it in 60 seconds (judge script)
 1. Open the live site, click the demo preset (or type your own group sentence) → plan appears instantly, no key.
@@ -39,7 +39,7 @@ the organizers' Stage 1 checker remains authoritative), and a redacted agent-tra
 ## Honest limits
 - Catalogue is 18 hand-written games; scoring is deterministic, not learned.
 - BYOK polish depends on the visitor's router allowing browser CORS; failure degrades gracefully.
-- Stage 1 checker validation happens on the public URL after deployment (see DEPLOY.md).
+- Official Stage 1 checker (cognizant-ai-labs/agentic-web conformance/check_site.mjs) file criteria all PASS against a local copy served with GitHub Pages' CORS headers (2026-12-30); the page check could not run in our sandbox (Chrome startup policy), so it is simulated by a scripted-model test instead — not claimed as run.
 
 ## Links
 - Live site: https://alaofei27-lang.github.io/party-rescue-agentic/

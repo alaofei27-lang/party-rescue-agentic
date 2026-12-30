@@ -33,7 +33,7 @@ before the silence gets awkward.</p>
 <section class="card" aria-label="Rescue form">
 <div class="mode" role="group" aria-label="Mode">
 <button id="modeLocal" aria-pressed="true">⚡ Local agents — instant, no key</button>
-<button id="modeByok" aria-pressed="false" class="ghost">✨ + Your LLM polish (BYOK)</button>
+<button id="modeByok" aria-pressed="false" class="ghost">✨ Model settings — run Barry on your LLM (BYOK)</button>
 </div>
 <div class="row">
 <div><label for="players">Players</label><input id="players" type="number" min="2" max="30" value="6"></div>
@@ -49,17 +49,17 @@ before the silence gets awkward.</p>
 <label><input type="checkbox" id="cShy" style="width:auto"> Shy-friendly (hard constraint)</label>
 </div>
 <label for="text">Or just describe the table (optional)</label>
-<textarea id="text" rows="2" placeholder="e.g. 8 coworkers, a bit tired, no drinking, 30 minutes"></textarea>
+<textarea id="text" data-agent-check="input" rows="2" placeholder="e.g. 8 coworkers, a bit tired, no drinking, 30 minutes"></textarea>
 <div id="byok" class="hidden">
 <div class="row">
 <div><label for="baseUrl">Router base URL</label><input id="baseUrl" value="https://api.otari.ai/api/v1"></div>
-<div><label for="model">Model</label><input id="model" placeholder="your model id"></div>
-<div><label for="key">Your key (session only, never sent anywhere except your router)</label><input id="key" type="password" autocomplete="off"></div>
+<div><label for="model">Model</label><input id="model" value="openai:gpt-4o-mini" placeholder="your model id"></div>
+<div><label for="key">Your key (session only, never sent anywhere except your router)</label><input id="key" data-agent-check="key" type="password" autocomplete="off"></div>
 </div>
-<small>BYOK failure never breaks the plan: the local result below always stands on its own.</small>
+<small>Barry (party_host) runs on your model with his website_* tools; tool calls execute locally in this browser. Failure never breaks the plan: the local result always stands on its own.</small>
 </div>
 <button id="demo" class="ghost">▶ 60-second demo: 6 people, 2 shy, no drinking</button>
-<button id="go">Rescue my party</button>
+<button id="go" data-agent-check="send">Rescue my party</button>
 <button id="forget" class="ghost">Forget my crew</button>
 <p><small id="memoryNote"></small></p>
 </section>
@@ -90,6 +90,7 @@ function setMode(m){ mode = m;
   $('byok').classList.toggle('hidden', m!=='byok'); }
 $('modeLocal').onclick = () => setMode('local');
 $('modeByok').onclick = () => setMode('byok');
+$('key').addEventListener('input', () => { if ($('key').value.trim()) setMode('byok'); });
 const loadMemory = () => { try { return parseMemory(localStorage.getItem('party-rescue-memory')); } catch { return []; } };
 const storeMemory = m => { try { localStorage.setItem('party-rescue-memory', JSON.stringify(m)); return true; } catch { return false; } };
 function note(){ const m = loadMemory();
@@ -187,23 +188,30 @@ async function render() {
     const base = baseCheck.url;
     try { sessionStorage.setItem('party-rescue-byok', JSON.stringify({ base, model })); } catch {} // key itself is never stored
     const ctrl = new AbortController(); byokAbort = ctrl;
-    const timer = setTimeout(() => ctrl.abort(), 20000);
+    const timer = setTimeout(() => ctrl.abort(), 60000);
     try {
-      const res = await fetch(base + '/chat/completions', { method:'POST', signal: ctrl.signal,
-        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + key },
-        body: JSON.stringify({ model, messages:[{ role:'user',
-          content:'Polish this party opening line in one witty sentence, do not change the game name or facts: Tonight we play ' + g.name + ' — ' + g.fit }] }) });
-      if (seq !== renderSeq) return; // a newer plan replaced this one; drop the stale reply
-      if (!res.ok) throw new Error('router HTTP ' + res.status);
-      const data = await res.json();
+      // Run the published front agent on the visitor's model: instructions
+      // come from party_rescue.network.json, tools are the website_* site
+      // actions, executed locally. Facts come only from tool results.
+      let instructions = 'You are Barry, a warm party host. Use your website_* tools before naming any game; facts come only from tool results.';
+      try {
+        const net = await (await fetch('party_rescue.network.json')).json();
+        const host = (net.tools || []).find(t => t.name === 'party_host');
+        if (host && host.instructions) instructions = host.instructions;
+      } catch {}
+      const userText = need.text || (need.players + ' players, ' + need.vibe + ' vibe, ' +
+        need.minutes + ' minutes, ' + need.energy + ' energy' +
+        (need.constraints.length ? ', constraints: ' + need.constraints.join(', ') : ''));
+      const agent = await runAgentOnModel({ fetchImpl: fetch, base, key, model,
+        instructions, userText, memory: loadMemory(), signal: ctrl.signal });
       if (seq !== renderSeq) return;
-      const line = data.choices && data.choices[0] && data.choices[0].message.content;
-      $('out').insertAdjacentHTML('beforeend', '<p><strong>✨ LLM-polished opening:</strong> ' +
-        esc(line || 'router returned no text') + '</p>');
+      $('out').insertAdjacentHTML('beforeend', '<p><strong>✨ Barry on your model:</strong> ' +
+        esc(agent.text || 'router returned no text') + '</p>' +
+        (agent.toolCalls.length ? '<p><small>Tools Barry called: ' + esc(agent.toolCalls.join(', ')) + '</small></p>' : ''));
     } catch (e) {
       if (seq !== renderSeq) return; // superseded render aborted this request on purpose
-      const why = e.name === 'AbortError' ? 'router timed out after 20s' : e.message;
-      $('out').insertAdjacentHTML('beforeend','<p><small>BYOK polish failed (' + esc(why) + '). Local plan above stands.</small></p>');
+      const why = e.name === 'AbortError' ? 'router timed out after 60s' : e.message;
+      $('out').insertAdjacentHTML('beforeend','<p><small>BYOK agent run failed (' + esc(why) + '). Local plan above stands.</small></p>');
     } finally { clearTimeout(timer); if (byokAbort === ctrl) byokAbort = null; }
   }
 };

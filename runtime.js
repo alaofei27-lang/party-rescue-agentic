@@ -84,10 +84,14 @@ function validateNetwork(network, manifest) {
   const names = new Set((network.tools || []).map(t => t.name));
   if (names.size !== (network.tools || []).length) errors.push('duplicate agent names');
   for (const t of network.tools || []) {
+    if (t.toolbox) continue; // website_* toolbox entry, not an agent
     if (!t.function || !t.function.description) errors.push(t.name + ': missing function.description');
     if (!t.instructions) errors.push(t.name + ': missing instructions');
+    const declaredActions = new Set((((manifest || {}).actions || {}).agentTools || [])
+      .map(a => 'website_' + a));
     for (const ref of t.tools || []) {
-      if (typeof ref === 'string' && !names.has(ref) && !/^https:\/\//.test(ref)) {
+      if (typeof ref === 'string' && !names.has(ref) && !declaredActions.has(ref)
+          && !/^https:\/\//.test(ref)) {
         errors.push(t.name + ': unknown tool ref ' + ref);
       }
     }
@@ -1170,17 +1174,21 @@ function conformanceReport(network, manifest) {
   const names = new Set(tools.map(t => t.name));
   const entry = ((manifest && manifest.networks) || [])[0] || {};
   const blob = JSON.stringify([network, manifest]);
+  const declaredActions = new Set((((manifest || {}).actions || {}).agentTools || [])
+    .map(a => 'website_' + a));
   const badRefs = [];
   for (const t of tools) for (const ref of t.tools || []) {
-    if (typeof ref === 'string' && !names.has(ref) && !/^https:\/\//.test(ref)) badRefs.push(t.name + '→' + ref);
+    if (typeof ref === 'string' && !names.has(ref) && !declaredActions.has(ref)
+        && !/^https:\/\//.test(ref)) badRefs.push(t.name + '→' + ref);
   }
+  const router = (manifest && manifest.llm_router) || {};
   const checks = [
     { id: 'network-tools', label: 'Agent network published with unique agent names',
       pass: tools.length > 0 && names.size === tools.length,
       detail: tools.length + ' agent(s): ' + [...names].join(', ') },
     { id: 'agent-descriptions', label: 'Every agent has a description and instructions',
-      pass: tools.length > 0 && tools.every(t => t.function && t.function.description && t.instructions),
-      detail: tools.filter(t => !(t.function && t.function.description && t.instructions)).map(t => t.name).join(', ') || 'all present' },
+      pass: tools.length > 0 && tools.filter(t => !t.toolbox).every(t => t.function && t.function.description && t.instructions),
+      detail: tools.filter(t => !t.toolbox && !(t.function && t.function.description && t.instructions)).map(t => t.name).join(', ') || 'all present' },
     { id: 'tool-refs', label: 'Every tool reference resolves inside the network (or is https)',
       pass: badRefs.length === 0, detail: badRefs.join(', ') || 'no dangling references' },
     { id: 'front-man', label: 'Manifest front_man exists in the network and names its graph file',
@@ -1199,6 +1207,12 @@ function conformanceReport(network, manifest) {
     { id: 'no-secrets', label: 'No API keys or secrets in the published files',
       pass: !containsSecret(blob),
       detail: 'scanned manifest + network JSON' },
+    { id: 'grounded-actions', label: 'Agents can call grounded site actions (website_*)',
+      pass: declaredActions.size > 0 && tools.some(t => (t.tools || []).some(r => declaredActions.has(r))),
+      detail: 'actions.agentTools=' + JSON.stringify([...declaredActions]) },
+    { id: 'byok-router', label: 'Manifest names a BYOK LLM router (https)',
+      pass: typeof router.byok_router === 'string' && /^https:\/\//.test(router.byok_router),
+      detail: 'byok_router=' + (router.byok_router || 'missing') },
     { id: 'no-local-paths', label: 'No unresolved substitutions or local filesystem paths',
       pass: !/\$\{[^}]+\}|(^|["\s])\/(home|Users|etc)\//.test(blob),
       detail: 'scanned manifest + network JSON' },
@@ -1275,9 +1289,104 @@ function validateRouterBase(raw) {
   return { ok: true, url: (u.origin + u.pathname).replace(/\/+$/, '') };
 }
 
+/* Grounded site actions (spec §6): the agents' website_* tools. Read-only,
+   deterministic, run in the visitor's browser over the local catalogue.
+   Arguments are untrusted (a model fills them): coerce, clamp, never throw. */
+const SITE_ACTION_DEFS = [
+  { name: 'recommend_game', effect: 'read',
+    description: 'Recommend one party game that fits this exact group, with why it fits and an honest misfit. Call it before naming any game.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      description: { type: 'string', description: 'The group in one sentence, e.g. "8 coworkers, two shy, no drinking, 30 minutes".' },
+      players: { type: 'integer', minimum: 2, maximum: 30, description: 'Number of players.' },
+      minutes: { type: 'integer', minimum: 5, maximum: 240, description: 'Time budget in minutes.' },
+      vibe: { type: 'string', enum: VIBES, description: 'Group vibe.' },
+      energy: { type: 'string', enum: ENERGIES, description: 'Energy level.' },
+      constraints: { type: 'array', items: { type: 'string', enum: CONSTRAINTS }, description: 'Hard constraints.' } } } },
+  { name: 'plan_evening', effect: 'read',
+    description: 'Plan a whole evening in three acts (warm-up, main game, wind-down) inside the time budget, hard constraints re-checked in every act.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      description: { type: 'string', description: 'The group in one sentence.' },
+      players: { type: 'integer', minimum: 2, maximum: 30, description: 'Number of players.' },
+      minutes: { type: 'integer', minimum: 5, maximum: 240, description: 'Total evening budget in minutes.' },
+      vibe: { type: 'string', enum: VIBES, description: 'Group vibe.' },
+      energy: { type: 'string', enum: ENERGIES, description: 'Energy level.' },
+      constraints: { type: 'array', items: { type: 'string', enum: CONSTRAINTS }, description: 'Hard constraints.' } } } },
+];
+function actionNeed(args) {
+  const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {};
+  const int = (v, lo, hi, fb) => { const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb; };
+  return { text: typeof a.description === 'string' ? a.description.slice(0, TEXT_MAX) : '',
+    players: int(a.players, 2, 30, 6), minutes: int(a.minutes, 5, 240, 45),
+    vibe: VIBES.includes(a.vibe) ? a.vibe : 'icebreaker',
+    energy: ENERGIES.includes(a.energy) ? a.energy : 'medium',
+    constraints: Array.isArray(a.constraints) ? a.constraints.filter(c => CONSTRAINTS.includes(c)) : [] };
+}
+function executeSiteAction(name, args, memory) {
+  const need = actionNeed(args);
+  const r = runNetwork(need, Array.isArray(memory) ? memory : [], []);
+  const g = r.recommendation.game;
+  if (name === 'plan_evening') {
+    return { ok: !!g, need: { players: r.need.players, minutes: r.need.minutes,
+        vibe: r.need.vibe, energy: r.need.energy, constraints: r.need.constraints },
+      plan: { total: r.plan.total, budget: r.plan.budget, note: r.plan.note || null,
+        segments: r.plan.segments.map(s => ({ role: s.role, name: s.name, minutes: s.minutes, why: s.why })) },
+      cueSheet: r.cueSheet.rows.map(c => ({ start: c.start, end: c.end, role: c.role, name: c.name })) };
+  }
+  if (name === 'recommend_game') {
+    if (!g) return { ok: false, reason: 'no catalogue game fits these hard constraints',
+      alternatives: r.recommendation.alternatives };
+    return { ok: true, game: g.name, score: r.recommendation.score,
+      why: r.recommendation.why, honestMisfit: g.misfit, howToPlay: g.how,
+      need: { players: r.need.players, minutes: r.need.minutes, vibe: r.need.vibe,
+        energy: r.need.energy, constraints: r.need.constraints },
+      alternatives: r.recommendation.alternatives };
+  }
+  return { ok: false, reason: 'unknown site action: ' + String(name).slice(0, 60) };
+}
+function agentToolDefinitions() {
+  return SITE_ACTION_DEFS.map(d => ({ type: 'function', function: {
+    name: 'website_' + d.name, description: d.description, parameters: d.inputSchema } }));
+}
+/* Run the published front agent on the visitor's own model (BYOK): system
+   prompt is party_host's published instructions, tools are the website_*
+   site actions, tool calls execute locally and results go back as tool
+   messages. Bounded loop; the deterministic local plan stands on failure. */
+async function runAgentOnModel(opts) {
+  const { fetchImpl, base, key, model, instructions, userText, memory, signal } = opts;
+  const messages = [ { role: 'system', content: instructions },
+                     { role: 'user', content: String(userText || '').slice(0, 2000) } ];
+  const toolCalls = [];
+  for (let step = 0; step < 4; step++) {
+    const res = await fetchImpl(base + '/chat/completions', { method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({ model, messages, tools: agentToolDefinitions(), tool_choice: 'auto' }) });
+    if (!res.ok) throw new Error('router HTTP ' + res.status);
+    const data = await res.json();
+    const msg = data.choices && data.choices[0] && data.choices[0].message;
+    if (!msg) throw new Error('router returned no message');
+    const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+    if (!calls.length) return { text: typeof msg.content === 'string' ? msg.content : '', toolCalls };
+    messages.push({ role: 'assistant', content: msg.content || null, tool_calls: calls });
+    for (const call of calls) {
+      const fn = (call && call.function) || {};
+      const toolName = String(fn.name || '');
+      let args = {};
+      try { args = JSON.parse(fn.arguments || '{}'); } catch { args = {}; }
+      const action = toolName.startsWith('website_') ? toolName.slice(8) : toolName;
+      const result = executeSiteAction(action, args, memory);
+      toolCalls.push(toolName);
+      messages.push({ role: 'tool', tool_call_id: call.id || toolName,
+        content: JSON.stringify(result) });
+    }
+  }
+  throw new Error('agent did not finish within 4 model steps');
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { GAMES, VIBES, ENERGIES, CONSTRAINTS, TEXT_MAX,
     validateNetwork, parseNeed, splitTables, recommend, hostScript, planEvening, cueSheet, trimPlan, runNetwork, contextKey, upsertVerdict,
     encodeShareState, decodeShareState, planText, conformanceReport, sanitizeTrace, traceExport,
-    parseMemory, validateRouterBase, redactSecrets, containsSecret };
+    parseMemory, validateRouterBase, redactSecrets, containsSecret,
+    SITE_ACTION_DEFS, executeSiteAction, agentToolDefinitions, runAgentOnModel };
 }

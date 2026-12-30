@@ -1,1 +1,47 @@
-{"allowed_peers":[],"brand":{"description":"An open agentic website that rescues awkward parties: a small agent network parses your group, recommends a game that actually fits, remembers your crew's preferences, and hosts the first round. Runs entirely in your browser; no account, no server.","name":"Party Rescue — Tonight, Who Saves the Table?","tagline":"The introvert rescuer for dead-air parties."},"deployment":{"interface":"index.html","runtime":"runtime.js","static":true},"llm_router":{"byok":{"example_endpoint":"https://api.otari.ai/api/v1","protocol":"openai-compatible","supported":true},"default":null,"note":"No publisher-funded inference. The deterministic local runtime works with no key. Visitors may optionally bring their own OpenAI-compatible router, model and key (BYOK); the key stays in the visitor's browser session and is sent only to the router they chose."},"networks":[{"description":"Front agent party_host delegates to need_parser, game_recommender, memory_keeper and round_host.","front_man":"party_host","hocon":"party_rescue.network.json","name":"party_rescue"}],"peer_policy":{"mode":"deny-by-default","note":"This site contacts no peer origins by default. Any future peer contact requires explicit visitor consent naming the destination origin."},"spec":{"profile":"worldwide-agentic-web-mvp","version":"0.2"}}
+{
+  "allowed_peers": [],
+  "brand": {
+    "description": "An open agentic website that rescues awkward parties: a small agent network parses your group, recommends a game that actually fits, remembers your crew's preferences, and hosts the first round. Runs entirely in your browser; no account, no server.",
+    "name": "Party Rescue — Tonight, Who Saves the Table?",
+    "tagline": "The introvert rescuer for dead-air parties."
+  },
+  "deployment": {
+    "interface": "index.html",
+    "runtime": "runtime.js",
+    "static": true
+  },
+  "llm_router": {
+    "byok": {
+      "example_endpoint": "https://api.otari.ai/api/v1",
+      "protocol": "openai-compatible",
+      "supported": true
+    },
+    "default": null,
+    "note": "No publisher-funded inference. The deterministic local runtime works with no key. Visitors may optionally bring their own OpenAI-compatible router, model and key (BYOK); the key stays in the visitor's browser session and is sent only to the router they chose.",
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "networks": [
+    {
+      "description": "Front agent party_host delegates to need_parser, game_recommender, memory_keeper and round_host.",
+      "front_man": "party_host",
+      "hocon": "party_rescue.network.json",
+      "name": "party_rescue"
+    }
+  ],
+  "peer_policy": {
+    "mode": "deny-by-default",
+    "note": "This site contacts no peer origins by default. Any future peer contact requires explicit visitor consent naming the destination origin."
+  },
+  "spec": {
+    "profile": "worldwide-agentic-web-mvp",
+    "version": "0.2"
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "recommend_game",
+      "plan_evening"
+    ],
+    "note": "Read-only site actions the agents call as website_recommend_game / website_plan_evening. They run the deterministic local catalogue in the visitor browser; no data leaves the page."
+  }
+}
