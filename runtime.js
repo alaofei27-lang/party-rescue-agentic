@@ -561,8 +561,18 @@ function parseNeed(text) {
     // parsed as null, "quarter of an hour" fell through to "an hour" = 60
     // (4x), and "half an hourglass" matched "half an hour". \b after hour
     // and the -long guard keep clock/object phrases out (Gemini + Doubao).
+    // Fraction-of-an-hour forms (bug 2026-12-31): "three quarters of an
+    // hour" / "half of an hour" / "a third of an hour" all fell through
+    // to "an hour" = 60, and "three-quarter hour" matched the bare
+    // quarter-hour rule = 15. The hour unit must sit right after the
+    // fraction, so "three quarters of us, one hour" stays 60 and clock
+    // phrases ("half past three", "quarter to four") stay out
+    // (Doubao + Qwen critique).
+    : /\bthree[-\s]quarters?\s+(?:of\s+an?\s+)?hour\b|\bthree[-\s]quarters?\s+hour\b/.test(t) ? 45
+    : /\btwo[-\s]thirds\s+(?:of\s+an?\s+)?hour\b/.test(t) ? 40
+    : /\b(?:a|one)[-\s]third\s+(?:of\s+an?\s+)?hour\b|\bthird\s+of\s+an?\s+hour\b/.test(t) ? 20
     : /\bquarter\s+(?:of\s+)?an?\s+hour\b(?![-\s]long)|\bquarter[- ]hour\b/.test(t) ? 15
-    : /\bhalf[-\s]+(?:an?\s+)?hour\b(?!\s*glass)(?![-\s]setup)|半小时|半个小时|半个钟头?|半钟/.test(t) ? 30
+    : /\bhalf\s+of\s+an?\s+hour\b|\bhalf[-\s]+(?:an?\s+)?hour\b(?!\s*glass)(?![-\s]setup)|半小时|半个小时|半个钟头?|半钟/.test(t) ? 30
     : /\b(?:an|one) hour\b|一小时|一个小时/.test(t) ? 60
     : null;
   /* Hour+minute compounds sum in every form (bug 2026-12-30): only the
