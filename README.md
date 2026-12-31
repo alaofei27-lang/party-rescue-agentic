@@ -44,7 +44,7 @@ dot-directories survive). Submit the exact page URL that serves `agent-manifest.
 ## Honest limits
 
 - 18 hand-written games, each with a one-line how-to-play; scoring is deterministic, not learned.
-- BYOK polish depends on the visitor's router allowing browser CORS; failure degrades to the local plan.
+- BYOK agent run depends on the visitor's router allowing browser CORS; failure degrades to the local plan.
 - Not yet validated against the organizers' Stage 1 checker on a public URL (needs deployment).
 
 MIT licensed. No accounts, no tracking, no server.

@@ -521,10 +521,33 @@ function parseNeed(text) {
     ? Math.round((cnNumberValue(cnAdjM[1]) + cnNumberValue(cnAdjM[2])) / 2
         * (cnAdjM[3] === '小时' ? 60 : 1))
     : null;
+  /* Fraction-word hours (bug 2026-12-31): "two and a half hours" was
+     null, "two and a half hour" fell through to bare "half hour" = 30,
+     and "two point five hours" grabbed "five hours" = 300. The hours
+     unit is required, so "two and a half players" never becomes a
+     duration and clock phrases ("half past three") stay out; a half
+     dozen before the unit ("two and a half dozen hours") does not
+     match either (Gemini + GPT critique). */
+  const fracHoursM = t.match(new RegExp(
+    '\\b(\\d+|' + ONES_RE + ')[-\\s]+and[-\\s]+(?:a[-\\s]+)?(half|quarter|three[-\\s]quarters?)[-\\s]+hours?\\b'))
+    || t.match(new RegExp('\\b(\\d+|' + ONES_RE + ')\\s+point\\s+(\\d|' + ONES_RE + ')\\s+hours?\\b'));
+  const fracHours = fracHoursM
+    ? (() => { const whole = /^\d+$/.test(fracHoursM[1]) ? parseInt(fracHoursM[1], 10)
+          : WORD_ONES[fracHoursM[1]];
+        if (whole == null) return null;
+        if (/half|quarter/.test(fracHoursM[2]))
+          return whole * 60 + (/half/.test(fracHoursM[2]) ? 30
+            : /three/.test(fracHoursM[2]) ? 45 : 15);
+        const tenth = /^\d$/.test(fracHoursM[2]) ? parseInt(fracHoursM[2], 10)
+          : WORD_ONES[fracHoursM[2]];
+        return tenth != null && tenth <= 9
+          ? Math.round((whole + tenth / 10) * 60) : null; })()
+    : null;
   let minutes = durRange != null ? durRange
     : cnAdjMinutes != null ? cnAdjMinutes
     : cnDuoMinutes != null ? cnDuoMinutes
     : cnApproxMinutes != null ? cnApproxMinutes
+    : fracHours != null ? fracHours
     : minsMatch ? Math.round(parseFloat(minsMatch[1].replace(/,/g, '')))
     : wordMins != null ? wordMins
     : hoursMatch ? Math.round(parseFloat(hoursMatch[1]) * 60)
@@ -546,7 +569,8 @@ function parseNeed(text) {
      digit+digit pair summed before, so "an hour and fifteen minutes"
      was 15 and 一小时十五分钟 was 15. Bare 分 counts only right after
      an hour phrase (1小时30分) — alone it is a score (Doubao critique). */
-  const hourPart = hoursMatch ? Math.round(parseFloat(hoursMatch[1]) * 60)
+  const hourPart = fracHours != null ? fracHours
+    : hoursMatch ? Math.round(parseFloat(hoursMatch[1]) * 60)
     : cnHours != null ? Math.round(cnHours)
     : wordHours != null ? wordHours * 60
     : /\b(?:an|one) hour\b/.test(t) ? 60 : null;
@@ -567,10 +591,18 @@ function parseNeed(text) {
      already summed, so "2 hours and 15 minutes" never double-counts. */
   if (durRange == null && hourPart != null && minutePart == null) {
     const digitTail = t.match(/\bhours?\s+(?:and\s+)?(\d{1,2})\b(?=\s*(?:,|;|\.|$|\band\b|\bbut\b))/);
-    const wordTail = !digitTail && t.match(new RegExp(
-      '\\b(?:an|one) hour\\s+(?:and\\s+)?(' + NUMWORD_RE + ')\\b'
+    /* Word-minute tail after any hour phrase (bug 2026-12-31): only
+       "an/one hour fifteen" summed before; "two hours fifteen",
+       "two hours and thirty" and "2 hours fifteen" dropped the tail.
+       Countable nouns still block it ("two hours fifteen people"),
+       and "two hours and a half" adds its half hour unless a dozen
+       follows (Gemini + GPT critique). */
+    const halfTail = /\bhours?\s+and\s+a\s+half\b(?!\s+dozen\b)/.test(t) ? 30 : null;
+    const wordTail = !digitTail && halfTail == null && t.match(new RegExp(
+      '\\b(?:(?:an|one) hour|(?:\\d+|' + NUMWORD_RE + ') hours?)\\s+(?:and\\s+)?(' + NUMWORD_RE + ')\\b'
       + '(?!\\s+(?:people|players|friends|guests|coworkers|colleagues|strangers|clues|games|drinks|rounds|points)\\b)'));
-    const tail = digitTail ? parseInt(digitTail[1], 10)
+    const tail = halfTail != null ? halfTail
+      : digitTail ? parseInt(digitTail[1], 10)
       : wordTail ? wordNumberValue(wordTail[1]) : null;
     if (tail != null && tail >= 1 && tail <= 59) minutes = hourPart + tail;
   }

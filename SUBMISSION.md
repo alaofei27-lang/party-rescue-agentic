@@ -34,11 +34,11 @@ the organizers' Stage 1 checker remains authoritative), and a redacted agent-tra
 1. Open the live site, click the demo preset (or type your own group sentence) → plan appears instantly, no key.
 2. Read the "why / honest misfit" panel and scroll the agent-to-agent messages.
 3. Hit reroll — the replacement still honours no-drinking/shy-friendly. Copy the share link, open it in a private window — same plan, no personal data in the URL.
-4. Rate the game "loved", reload, run again — the memory keeper brings it back. Then hit forget-me and watch it disappear. Scroll to the conformance self-check panel for the 8 live checks.
+4. Rate the game "loved", reload, run again — the memory keeper brings it back. Then hit forget-me and watch it disappear. Scroll to the conformance self-check panel for the 10 live checks.
 
 ## Honest limits
 - Catalogue is 18 hand-written games; scoring is deterministic, not learned.
-- BYOK polish depends on the visitor's router allowing browser CORS; failure degrades gracefully.
+- BYOK agent run depends on the visitor's router allowing browser CORS; failure degrades gracefully.
 - Official Stage 1 checker (cognizant-ai-labs/agentic-web conformance/check_site.mjs) file criteria all PASS against a local copy served with GitHub Pages' CORS headers (2026-12-30); the page check could not run in our sandbox (Chrome startup policy), so it is simulated by a scripted-model test instead — not claimed as run.
 
 ## Links
