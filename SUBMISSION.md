@@ -44,4 +44,4 @@ the organizers' Stage 1 checker remains authoritative), and a redacted agent-tra
 ## Links
 - Live site: https://alaofei27-lang.github.io/party-rescue-agentic/
 - Public repo: https://github.com/alaofei27-lang/party-rescue-agentic
-- Video (<2 min, human narration): PENDING
+- Video (<2 min, human narration): https://www.youtube.com/watch?v=GyrJGYxfr7Q
