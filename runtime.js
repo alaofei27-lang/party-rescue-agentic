@@ -435,13 +435,20 @@ function parseNeed(text) {
   // Duration: minutes, numeric hours (incl. decimals), and the word forms
   // judges actually type — "an hour and a half", "half an hour", 半小时,
   // 一个半小时. Hours used to parse as null and silently fall back to 45.
-  const minsMatch = t.match(/(?<![\d.])(\d[\d,]*(?:\.\d+)?)\s*(min|minutes|mins|分钟)/);
-  const hoursMatch = t.match(/(?<![\d.])(\d+(?:\.\d+)?|\.\d+)\s*(hours?|hrs?|小时)/);
+  /* Hyphenated duration adjectives (bug 2026-12-31): "90-minute game",
+     "2-hour game", "two-hour game" and "ninety-minute game" were null —
+     every unit pattern demanded whitespace before the unit, and the word
+     forms demanded the plural. The hyphen is allowed and the singular
+     unit counts, but "-old" ages ("2-hour-old cake") stay out, and the
+     unit must not run into another word ("45 minimum" was 45 minutes).
+     "last-minute" carries no number and never matches (Doubao + Qwen). */
+  const minsMatch = t.match(/(?<![\d.])(\d[\d,]*(?:\.\d+)?)[-\s]*(minutes?|mins?|分钟)(?![a-z])(?![-\s]old\b)/);
+  const hoursMatch = t.match(/(?<![\d.])(\d+(?:\.\d+)?|\.\d+)[-\s]*(hours?|hrs?|小时)(?![a-z])(?![-\s]old\b)/);
   const wordMins = minsMatch ? null
-    : anchoredNumber(t, '\\b(' + NUMWORD_RE + ')\\s+(?:minutes|mins)\\b', wordNumberValue)
+    : anchoredNumber(t, '\\b(' + NUMWORD_RE + ')[-\\s]+(?:minutes?|mins?)\\b(?![-\\s]old\\b)', wordNumberValue)
       ?? anchoredNumber(t, '([一二两三四五六七八九十百]+)\\s*分钟', cnNumberValue);
   const wordHours = hoursMatch ? null
-    : anchoredNumber(t, '\\b(' + NUMWORD_RE + ')\\s+(?:hours|hrs)\\b', wordNumberValue)
+    : anchoredNumber(t, '\\b(' + NUMWORD_RE + ')[-\\s]+(?:hours?|hrs?)\\b(?![-\\s]old\\b)', wordNumberValue)
       ?? anchoredNumber(t, '([一二两三四五六七八九十百]+)\\s*小时', cnNumberValue);
   /* Chinese hour forms (bug 2026-12-30): the most natural phrasing
      X个小时 parsed as null (两个小时), 1个小时 was even grabbed as
@@ -568,9 +575,9 @@ function parseNeed(text) {
     // fraction, so "three quarters of us, one hour" stays 60 and clock
     // phrases ("half past three", "quarter to four") stay out
     // (Doubao + Qwen critique).
-    : /\bthree[-\s]quarters?\s+(?:of\s+an?\s+)?hour\b|\bthree[-\s]quarters?\s+hour\b/.test(t) ? 45
-    : /\btwo[-\s]thirds\s+(?:of\s+an?\s+)?hour\b/.test(t) ? 40
-    : /\b(?:a|one)[-\s]third\s+(?:of\s+an?\s+)?hour\b|\bthird\s+of\s+an?\s+hour\b/.test(t) ? 20
+    : /\bthree[-\s]quarters?[-\s]+(?:of\s+an?\s+)?hour\b/.test(t) ? 45
+    : /\btwo[-\s]thirds[-\s]+(?:of\s+an?\s+)?hour\b/.test(t) ? 40
+    : /\b(?:a|one)[-\s]third[-\s]+(?:of\s+an?\s+)?hour\b|\bthird\s+of\s+an?\s+hour\b/.test(t) ? 20
     : /\bquarter\s+(?:of\s+)?an?\s+hour\b(?![-\s]long)|\bquarter[- ]hour\b/.test(t) ? 15
     : /\bhalf\s+of\s+an?\s+hour\b|\bhalf[-\s]+(?:an?\s+)?hour\b(?!\s*glass)(?![-\s]setup)|半小时|半个小时|半个钟头?|半钟/.test(t) ? 30
     : /\b(?:an|one) hour\b|一小时|一个小时/.test(t) ? 60
@@ -607,7 +614,15 @@ function parseNeed(text) {
        Countable nouns still block it ("two hours fifteen people"),
        and "two hours and a half" adds its half hour unless a dozen
        follows (Gemini + GPT critique). */
-    const halfTail = /\bhours?\s+and\s+a\s+half\b(?!\s+dozen\b)/.test(t) ? 30 : null;
+    /* Fraction tail (bug 2026-12-31): only "and a half" summed, so
+       "an hour and a quarter" stayed 60 and "an hour and three
+       quarters" read the bare word tail "three" as 3 minutes = 63.
+       The fraction must carry its quarter(s) and outranks the bare
+       tail; "an hour and three" alone is still a 3-minute tail
+       (Doubao + Qwen critique). */
+    const fracTailM = t.match(/\bhours?\s+and\s+(a\s+half|a\s+quarter|three\s+quarters?)\b(?!\s+dozen\b)/);
+    const halfTail = fracTailM
+      ? (/half/.test(fracTailM[1]) ? 30 : /three/.test(fracTailM[1]) ? 45 : 15) : null;
     const wordTail = !digitTail && halfTail == null && t.match(new RegExp(
       '\\b(?:(?:an|one) hour|(?:\\d+|' + NUMWORD_RE + ') hours?)\\s+(?:and\\s+)?(' + NUMWORD_RE + ')\\b'
       + '(?!\\s+(?:people|players|friends|guests|coworkers|colleagues|strangers|clues|games|drinks|rounds|points)\\b)'));
