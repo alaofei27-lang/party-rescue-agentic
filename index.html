@@ -72,9 +72,14 @@ before the silence gets awkward.</p>
 <ul>
 <li><a href="agent-manifest.json"><code>agent-manifest.json</code></a> — network index, front agent, peer policy</li>
 <li><a href="party_rescue.network.json"><code>party_rescue.network.json</code></a> — resolved, data-only agent graph</li>
-<li><a href="links.json"><code>links.json</code></a> — peer link map (empty: deny-by-default)</li>
+<li><a href="links.json"><code>links.json</code></a> — peer link map (two declared neighbours, below)</li>
 </ul>
 <p><small>Private context (sly_data) is deny-by-default. No peer origin is contacted without explicit visitor consent naming the destination.</small></p>
+<h3>Party neighbours (optional, consent first)</h3>
+<p>A party needs more than a game. Barry declares two complementary peer networks — but nothing is contacted until you click. Clicking sends a credential-free GET to that origin for its public agent files (the origin sees your IP/browser headers, as with any web request; no names, memory, description text or keys are sent). If a neighbour is unreachable, your local plan stands.</p>
+<p><button id="peerMeetup" class="ghost">Ask MeetupWeave (pythonzjw.github.io) — time, venue, food, budget</button>
+<button id="peerLingo" class="ghost">Ask Lingo Bridge (lingo-bridge-271272218381.us-central1.run.app) — translate the hosting script</button></p>
+<div id="peerOut" aria-live="polite"></div>
 <h3>Conformance self-check (computed live from the published files)</h3>
 <div id="selfcheck"><small>Loading manifest + network…</small></div>
 </section>
@@ -215,16 +220,37 @@ async function render() {
     } finally { clearTimeout(timer); if (byokAbort === ctrl) byokAbort = null; }
   }
 };
+// Peer neighbours: the click IS the consent (button names the origin and
+// purpose). loadPeerNetwork GETs only public agent files, sends no visitor
+// data, and any failure degrades to a plain note — the local plan stands.
+async function askPeer(url, label) {
+  $('peerOut').innerHTML = '<p><small>Contacting ' + esc(label) + '…</small></p>';
+  try {
+    const peer = await loadPeerNetwork(fetch, url);
+    $('peerOut').innerHTML = '<p><strong>' + esc(label) + '</strong> answered: network <code>' +
+      esc(peer.name) + '</code>, front agent <code>' + esc(peer.frontMan) + '</code> — ' +
+      esc(peer.description) + '</p>' +
+      (peer.sampleQueries.length ? '<p><small>Try asking it: ' +
+        peer.sampleQueries.slice(0, 3).map(q => '“' + esc(q) + '”').join(' · ') + '</small></p>' : '') +
+      '<p><small>Open it: <a href="' + esc(peer.siteBase) + '">' + esc(peer.siteBase) + '</a></small></p>';
+  } catch (e) {
+    $('peerOut').innerHTML = '<p><small>' + esc(label) + ' could not be loaded (' + esc(e.message) +
+      '). Nothing was sent beyond the public-file request; your local plan above stands.</small></p>';
+  }
+}
+$('peerMeetup').onclick = () => askPeer('https://pythonzjw.github.io/meetup-weave/meetup_weave', 'MeetupWeave (pythonzjw.github.io)');
+$('peerLingo').onclick = () => askPeer('https://lingo-bridge-271272218381.us-central1.run.app/lingo_bridge', 'Lingo Bridge (lingo-bridge-271272218381.us-central1.run.app)');
 // Live conformance self-check: fetches the published files and computes every
 // check in the browser — nothing is hardcoded. Fetch failure (e.g. file://)
 // is reported as such, never rendered as a pass.
 (async function selfCheck(){
   try {
-    const [manifest, network] = await Promise.all([
+    const [manifest, network, links] = await Promise.all([
       fetch('agent-manifest.json').then(r => { if (!r.ok) throw new Error('manifest HTTP ' + r.status); return r.json(); }),
       fetch('party_rescue.network.json').then(r => { if (!r.ok) throw new Error('network HTTP ' + r.status); return r.json(); }),
+      fetch('links.json').then(r => { if (!r.ok) throw new Error('links HTTP ' + r.status); return r.json(); }),
     ]);
-    const rep = conformanceReport(network, manifest);
+    const rep = conformanceReport(network, manifest, links);
     $('selfcheck').innerHTML = '<p><strong>' + rep.passed + '/' + rep.total + ' checks pass</strong></p><ul>' +
       rep.checks.map(c => '<li>' + (c.pass ? '✅' : '❌') + ' ' + esc(c.label) +
         ' <small>(' + esc(c.detail) + ')</small></li>').join('') +

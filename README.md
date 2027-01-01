@@ -14,12 +14,12 @@ Built for the Open Agentic Web Challenge (MVP Profile 0.2).
 |---|---|
 | Public manifest | `agent-manifest.json` (network name, `front_man`, `hocon`, peer policy, BYOK router metadata) |
 | Resolved data-only network | `party_rescue.network.json` (no includes, no substitutions, no local paths, no secrets) |
-| Peer link map | `links.json` (empty — deny-by-default) |
+| Peer link map | `links.json` — two declared neighbours: `meetup_weave`, `lingo_bridge` |
 | Browser runtime | `runtime.js` — validates the graph, runs delegation, emits agent-to-agent JSON messages |
 | Interface | `index.html` — form + visualized message flow + memory/forget-me |
 | Pluggable inference | Deterministic local path needs no key; optional BYOK (OpenAI-compatible) only polishes wording, key stays in the visitor's browser and goes only to their chosen router |
 | Private context | `sly_data` allow-list is empty; memory never leaves the browser |
-| Peer contact | None by default; `allowed_peers: []` |
+| Peer contact | Deny-by-default; only [MeetupWeave](https://pythonzjw.github.io/meetup-weave/meetup_weave) (time/venue/food/budget) and [Lingo Bridge](https://lingo-bridge-271272218381.us-central1.run.app/lingo_bridge) (translation) declared in `party_host` tools + `allowed_peers`, contacted only after explicit visitor consent naming the origin, credential-free GET of public agent files, graceful degradation |
 
 ## What you get
 - 18-game catalogue with how-to-play, why/honest-misfit evidence and alternatives with rejection reasons

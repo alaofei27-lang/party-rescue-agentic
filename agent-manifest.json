@@ -1,5 +1,8 @@
 {
-  "allowed_peers": [],
+  "allowed_peers": [
+    "https://pythonzjw.github.io",
+    "https://lingo-bridge-271272218381.us-central1.run.app"
+  ],
   "brand": {
     "description": "An open agentic website that rescues awkward parties: a small agent network parses your group, recommends a game that actually fits, remembers your crew's preferences, and hosts the first round. Runs entirely in your browser; no account, no server.",
     "name": "Party Rescue — Tonight, Who Saves the Table?",
@@ -30,7 +33,7 @@
   ],
   "peer_policy": {
     "mode": "deny-by-default",
-    "note": "This site contacts no peer origins by default. Any future peer contact requires explicit visitor consent naming the destination origin."
+    "note": "Deny-by-default: the only peer origins this site may contact are the two in allowed_peers — https://pythonzjw.github.io (MeetupWeave: scheduling, venue, dietary food, budget split) and https://lingo-bridge-271272218381.us-central1.run.app (Lingo Bridge: translation/localization) — and only after explicit visitor consent naming the destination origin and purpose. No visitor data is sent: peer contact is a credential-free GET of the peer's public manifest/network, or a delegation carrying only public facts (player count, minutes, vibe). Names, memory, description text and BYOK keys never leave this origin; sly_data allow-list stays empty. If a peer is unreachable, the local plan stands."
   },
   "spec": {
     "profile": "worldwide-agentic-web-mvp",
@@ -42,6 +45,6 @@
       "recommend_game",
       "plan_evening"
     ],
-    "note": "Read-only site actions the agents call as website_recommend_game / website_plan_evening. They run the deterministic local catalogue in the visitor browser; no data leaves the page."
+    "note": "Read-only site actions the agents call as website_recommend_game / website_plan_evening. Input: players (2-30), vibe (icebreaker/chill/deductive/strategy/chaos), minutes (5-240), energy (low/medium/high), optional hard constraints (no-drinking, shy-friendly). Output: one fitting game with fit + honest misfit reasons (recommend_game) or a three-act evening plan with host cue sheet (plan_evening). For dead-air parties, team building and icebreakers. They run the deterministic local catalogue in the visitor browser; no data leaves the page."
   }
 }

@@ -13,7 +13,11 @@ test('manifest + network pass local conformance checks', () => {
   assert.deepStrictEqual(validateNetwork(network, manifest), []);
   assert.strictEqual(manifest.networks[0].front_man, 'party_host');
   assert.strictEqual(links.version, 1);
-  assert.deepStrictEqual(manifest.allowed_peers, []);
+  assert.deepStrictEqual(manifest.allowed_peers, [
+    'https://pythonzjw.github.io',
+    'https://lingo-bridge-271272218381.us-central1.run.app',
+  ]);
+  assert.strictEqual(manifest.peer_policy.mode, 'deny-by-default');
 });
 
 test('published files contain no secrets or local paths', () => {
@@ -301,7 +305,7 @@ test('share link: malformed/foreign payloads return null, unknown games warn', (
 
 test('conformance report: real published files pass every live check (Doubao+Gemini)', () => {
   const { conformanceReport } = require('../runtime.js');
-  const rep = conformanceReport(network, manifest);
+  const rep = conformanceReport(network, manifest, links);
   assert.strictEqual(rep.passed, rep.total, JSON.stringify(rep.checks.filter(c => !c.pass)));
   assert.ok(rep.note.includes('official Stage 1 checker'), 'must not claim to replace official checker');
 });
@@ -313,7 +317,14 @@ test('conformance report: fault injection fails the exact check, never hardcoded
   let m = clone(manifest); m.networks[0].front_man = 'ghost_agent';
   assert.strictEqual(byId(conformanceReport(network, m), 'front-man'), false);
   m = clone(manifest); m.allowed_peers = ['https://evil.example'];
-  assert.strictEqual(byId(conformanceReport(network, m), 'peer-policy'), false);
+  assert.strictEqual(byId(conformanceReport(network, m, links), 'peer-policy'), false,
+    'unused allowed_peer must fail');
+  m = clone(manifest); m.allowed_peers = [];
+  assert.strictEqual(byId(conformanceReport(network, m, links), 'peer-policy'), false,
+    'tool ref origin missing from allowed_peers must fail');
+  const badLinks = clone(links); badLinks.networks.party_rescue.meetup_weave = 'https://evil.example/meetup_weave';
+  assert.strictEqual(byId(conformanceReport(network, manifest, badLinks), 'peer-policy'), false,
+    'links binding drift must fail');
   let n = clone(network); n.tools[0].tools.push('nonexistent_agent');
   assert.strictEqual(byId(conformanceReport(n, manifest), 'tool-refs'), false);
   n = clone(network); n.metadata.sly_data.allow = ['home_address'];

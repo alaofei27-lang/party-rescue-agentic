@@ -52,8 +52,44 @@ function checkStructure(manifest, network, links) {
   if (front && !names.includes(front)) problems.push('network: no tool named front_man "' + front + '"');
   if (new Set(names).size !== names.length) problems.push('network: duplicate tool names');
   if (!links || links.version !== 1) problems.push('links: version must be 1');
-  if (manifest && !(Array.isArray(manifest.allowed_peers) && manifest.allowed_peers.length === 0))
-    problems.push('manifest: allowed_peers must stay [] (deny-by-default)');
+  /* Peer declarations must agree everywhere: https tool refs,
+     allowed_peers, link_labels, links bindings. Deny-by-default means
+     no origin beyond the declared, used ones. */
+  const toolUrls = [];
+  for (const t of tools) for (const ref of (t && t.tools) || []) {
+    if (typeof ref === 'string' && /^https:\/\//.test(ref)) toolUrls.push(ref);
+  }
+  const allowed = manifest && manifest.allowed_peers;
+  if (!Array.isArray(allowed)) problems.push('manifest: allowed_peers must be an array');
+  const allowedSet = new Set(Array.isArray(allowed) ? allowed : []);
+  for (const origin of allowedSet) {
+    if (!/^https:\/\/[^/]+$/.test(origin)) problems.push('manifest: allowed_peer not a bare https origin: ' + origin);
+    if (!toolUrls.some(u => { try { return new URL(u).origin === origin; } catch { return false; } }))
+      problems.push('manifest: allowed_peer unused by any tool ref: ' + origin);
+  }
+  for (const u of toolUrls) {
+    let origin = null;
+    try { origin = new URL(u).origin; } catch { problems.push('network: tool ref not a valid URL: ' + u); }
+    if (origin && !allowedSet.has(origin)) problems.push('network: tool ref origin not in allowed_peers: ' + u);
+  }
+  const labels = (network && network.metadata && network.metadata.link_labels) || {};
+  for (const u of Object.keys(labels)) {
+    if (!toolUrls.includes(u)) problems.push('network: link_label without matching tool ref: ' + u);
+  }
+  for (const u of toolUrls) {
+    if (!(u in labels)) problems.push('network: tool ref without link_label: ' + u);
+  }
+  const bindings = (links && links.networks && links.networks.party_rescue) || {};
+  for (const [name, u] of Object.entries(bindings)) {
+    if (!toolUrls.includes(u)) problems.push('links: binding ' + name + ' without matching tool ref: ' + u);
+    if (String(u).replace(/\/$/, '').split('/').pop() !== name)
+      problems.push('links: binding ' + name + ' points at a differently named network');
+  }
+  for (const u of toolUrls) {
+    if (!Object.values(bindings).includes(u)) problems.push('links: tool ref without binding: ' + u);
+  }
+  if (!manifest || !manifest.peer_policy || manifest.peer_policy.mode !== 'deny-by-default')
+    problems.push('manifest: peer_policy.mode must stay deny-by-default');
   return problems;
 }
 

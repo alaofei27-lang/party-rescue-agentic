@@ -25,7 +25,16 @@ the organizers' Stage 1 checker remains authoritative), and a redacted agent-tra
 ## How it conforms (MVP Profile 0.2)
 - `agent-manifest.json` — network index, `front_man: party_host`, peer policy, BYOK router metadata.
 - `party_rescue.network.json` — resolved, data-only agent graph (no includes, substitutions, local paths, or secrets).
-- `links.json` — empty peer map; `allowed_peers: []`, deny-by-default.
+- `links.json` — peer map with two genuinely complementary neighbours, also declared as
+  `party_host` tool URLs with `link_labels`, origins in `allowed_peers`, policy deny-by-default:
+  MeetupWeave (`https://pythonzjw.github.io/meetup-weave/meetup_weave` — find a time, venue,
+  dietary-aware food, budget split: the parts of a party beyond the game) and Lingo Bridge
+  (`https://lingo-bridge-271272218381.us-central1.run.app/lingo_bridge` — translate/localize the
+  hosting script for multilingual guests). Contact only after explicit visitor consent naming the
+  destination origin (page buttons do exactly this), credential-free GET of public agent files,
+  exact network-name match, cross-origin redirect fails closed, unreachable peer degrades to the
+  local plan. Both peers verified live-loadable 2027-01-01. Self-check requires tool refs /
+  allowed_peers / link_labels / links bindings to agree, with no unused allowed origin.
 - `runtime.js` — validates the graph and runs delegation entirely client-side.
 - `sly_data` allow-list is empty; memory never leaves the browser.
 - Grounded site actions (§6): `website_recommend_game` and `website_plan_evening` are declared in `actions.agentTools`, listed in party_host's tools, and executed locally in the browser over the deterministic catalogue. Optional BYOK: a visitor may paste their own key and Barry (party_host, with his published instructions) runs on their model via the BYOK router, calling those tools; the key stays in their browser and goes only to the router they chose, and if that run fails the deterministic local plan stands. The main path needs no key at all.

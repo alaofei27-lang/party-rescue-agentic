@@ -1,7 +1,10 @@
 'use strict';
 /* Party Rescue browser runtime (MVP Profile 0.2 shape).
-   Deterministic local logic is the main path: no key, no server, no peer contact.
-   Optional BYOK LLM only polishes wording; its failure never breaks the plan. */
+   Deterministic local logic is the main path: no key, no server.
+   Two peer networks are declared (MeetupWeave, Lingo Bridge) and are
+   contacted only after explicit visitor consent naming the origin;
+   peer failure never breaks the local plan. Optional BYOK LLM only
+   polishes wording; its failure never breaks the plan either. */
 
 const GAMES = [
   { name: 'Two Truths & a Bluff', players: [3, 12], vibes: ['icebreaker', 'chill'], minutes: 15, energy: 'low',
@@ -1226,7 +1229,52 @@ function containsSecret(s) {
    published manifest/network — never hardcoded pass. This is a transparency
    aid for visitors and judges; the official Stage 1 checker remains the
    authority and this panel says so (Doubao critique 2026-12-29). */
-function conformanceReport(network, manifest) {
+/* Peer declarations must agree across all four places they can appear:
+   https tool refs in the network, manifest allowed_peers, metadata
+   link_labels, and links.json bindings (Doubao critique 2027-01-01:
+   checking only tool refs lets the other three drift). Returns the list
+   of inconsistencies; empty means consistent. */
+function peerRefs(network, manifest, links) {
+  const problems = [];
+  const toolUrls = [];
+  for (const t of (network && network.tools) || []) for (const ref of t.tools || []) {
+    if (typeof ref === 'string' && /^https:\/\//.test(ref)) toolUrls.push(ref);
+  }
+  const allowed = (manifest && manifest.allowed_peers) || [];
+  if (!Array.isArray(allowed)) problems.push('allowed_peers is not an array');
+  const allowedSet = new Set(Array.isArray(allowed) ? allowed : []);
+  for (const origin of allowedSet) {
+    if (!/^https:\/\/[^/]+$/.test(origin)) problems.push('allowed_peer not a bare https origin: ' + origin);
+    if (!toolUrls.some(u => { try { return new URL(u).origin === origin; } catch { return false; } }))
+      problems.push('allowed_peer unused by any tool ref: ' + origin);
+  }
+  for (const u of toolUrls) {
+    let origin = null;
+    try { origin = new URL(u).origin; } catch { problems.push('tool ref not a valid URL: ' + u); }
+    if (origin && !allowedSet.has(origin)) problems.push('tool ref origin not in allowed_peers: ' + u);
+  }
+  const labels = (network && network.metadata && network.metadata.link_labels) || {};
+  for (const u of Object.keys(labels)) {
+    if (!toolUrls.includes(u)) problems.push('link_label without matching tool ref: ' + u);
+  }
+  for (const u of toolUrls) {
+    if (!(u in labels)) problems.push('tool ref without link_label: ' + u);
+  }
+  if (links !== undefined && links !== null) {
+    const bindings = (links.networks && links.networks.party_rescue) || {};
+    for (const [name, u] of Object.entries(bindings)) {
+      if (!toolUrls.includes(u)) problems.push('links binding ' + name + ' without matching tool ref: ' + u);
+      const seg = String(u).replace(/\/$/, '').split('/').pop();
+      if (seg !== name) problems.push('links binding ' + name + ' points at network ' + seg);
+    }
+    for (const u of toolUrls) {
+      if (!Object.values(bindings).includes(u)) problems.push('tool ref without links binding: ' + u);
+    }
+  }
+  return { toolUrls, allowed: [...allowedSet], problems };
+}
+
+function conformanceReport(network, manifest, links) {
   const tools = (network && network.tools) || [];
   const names = new Set(tools.map(t => t.name));
   const entry = ((manifest && manifest.networks) || [])[0] || {};
@@ -1238,6 +1286,7 @@ function conformanceReport(network, manifest) {
     if (typeof ref === 'string' && !names.has(ref) && !declaredActions.has(ref)
         && !/^https:\/\//.test(ref)) badRefs.push(t.name + '→' + ref);
   }
+  const peers = peerRefs(network, manifest, links);
   const router = (manifest && manifest.llm_router) || {};
   const checks = [
     { id: 'network-tools', label: 'Agent network published with unique agent names',
@@ -1251,11 +1300,10 @@ function conformanceReport(network, manifest) {
     { id: 'front-man', label: 'Manifest front_man exists in the network and names its graph file',
       pass: names.has(entry.front_man) && !!entry.hocon,
       detail: 'front_man=' + (entry.front_man || 'missing') + ', hocon=' + (entry.hocon || 'missing') },
-    { id: 'peer-policy', label: 'Peer policy is deny-by-default with no allowed peers',
+    { id: 'peer-policy', label: 'Peer policy deny-by-default; declared peers consistent (tools/allowed/labels/links)',
       pass: !!(manifest && manifest.peer_policy && manifest.peer_policy.mode === 'deny-by-default')
-        && Array.isArray(manifest.allowed_peers) && manifest.allowed_peers.length === 0,
-      detail: 'mode=' + ((manifest && manifest.peer_policy && manifest.peer_policy.mode) || 'missing')
-        + ', allowed_peers=' + JSON.stringify((manifest && manifest.allowed_peers) || null) },
+        && peers.problems.length === 0,
+      detail: peers.problems.join('; ') || ('mode=deny-by-default, peers=' + peers.toolUrls.join(', ')) },
     { id: 'sly-data', label: 'Private context (sly_data) passes nothing across boundaries',
       pass: !!(network && network.metadata && network.metadata.sly_data
         && Array.isArray(network.metadata.sly_data.allow) && network.metadata.sly_data.allow.length === 0),
@@ -1440,10 +1488,52 @@ async function runAgentOnModel(opts) {
   throw new Error('agent did not finish within 4 model steps');
 }
 
+/* Load a declared peer network (MVP Profile 0.2 §3.2): the peer URL's
+   final path segment is the network name, the preceding path is the site
+   base. Fetch that base's agent-manifest.json, require an exact name
+   match (never substitute another network), then fetch the declared
+   network definition and check its front agent exists. Caller must have
+   obtained explicit visitor consent naming the origin BEFORE calling.
+   Credential-free GETs only, no visitor data, no referrer; a redirect
+   to a different origin fails closed. Throws with a plain reason on any
+   failure so the page can degrade to the local plan. */
+async function loadPeerNetwork(fetchImpl, peerUrl) {
+  const u = new URL(peerUrl);
+  if (u.protocol !== 'https:') throw new Error('peer URL must be https');
+  const segments = u.pathname.replace(/\/$/, '').split('/');
+  const networkName = segments.pop();
+  if (!networkName) throw new Error('peer URL has no network name');
+  const base = u.origin + segments.join('/') + '/';
+  const getJson = async (url, what) => {
+    const res = await fetchImpl(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res || res.status !== 200) throw new Error(what + ' HTTP ' + (res && res.status));
+    if (res.url) {
+      let finalOrigin = null;
+      try { finalOrigin = new URL(res.url).origin; } catch { /* keep null */ }
+      if (finalOrigin !== u.origin) throw new Error(what + ' redirected to another origin');
+    }
+    return res.json();
+  };
+  const manifest = await getJson(base + 'agent-manifest.json', 'peer manifest');
+  const entry = ((manifest && manifest.networks) || []).find(n => n && n.name === networkName);
+  if (!entry) throw new Error('peer manifest has no network named ' + networkName);
+  if (!entry.hocon) throw new Error('peer network ' + networkName + ' declares no definition file');
+  const defUrl = new URL(entry.hocon, base).toString();
+  const network = await getJson(defUrl, 'peer network definition');
+  const agents = ((network && network.tools) || []).map(t => t && t.name).filter(Boolean);
+  if (!entry.front_man || !agents.includes(entry.front_man))
+    throw new Error('peer front agent ' + (entry.front_man || 'missing') + ' not in its network');
+  return { name: networkName, frontMan: entry.front_man,
+    description: entry.description || (network.metadata && network.metadata.description) || '',
+    agents, sampleQueries: Array.isArray(entry.sample_queries) ? entry.sample_queries : [],
+    siteBase: base };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { GAMES, VIBES, ENERGIES, CONSTRAINTS, TEXT_MAX,
     validateNetwork, parseNeed, splitTables, recommend, hostScript, planEvening, cueSheet, trimPlan, runNetwork, contextKey, upsertVerdict,
     encodeShareState, decodeShareState, planText, conformanceReport, sanitizeTrace, traceExport,
     parseMemory, validateRouterBase, redactSecrets, containsSecret,
+    peerRefs, loadPeerNetwork,
     SITE_ACTION_DEFS, executeSiteAction, agentToolDefinitions, runAgentOnModel };
 }
